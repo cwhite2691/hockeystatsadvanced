@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hockey Advanced Stats Explorer</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171d24; --panel2: #1e262f; --line: #2a333d;
+    --text: #e6e9ec; --muted: #8b97a3; --accent: #4fa3e0; --accent2: #2c6e9e;
+    --good: #3fb37f; --bad: #e06a5c;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { padding: 18px 24px 10px; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  main { padding: 0 24px 24px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; background: var(--panel);
+         border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > span { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel2);
+         border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  input[type=number] { width: 84px; }
+  input[type=search] { width: 200px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent2); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--panel2); }
+  .seg button.on { background: var(--accent2); color: #fff; }
+  .spacer { flex: 1; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+  summary { padding: 10px 12px; cursor: pointer; color: var(--muted); user-select: none; }
+  summary b { color: var(--text); font-weight: 600; }
+  .inner { padding: 0 12px 12px; }
+  .rules { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .rule { display: flex; gap: 6px; align-items: center; }
+  .rule select.col { min-width: 220px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 12px;
+          max-height: 260px; overflow: auto; margin-bottom: 8px; }
+  .cols label { display: flex; gap: 6px; align-items: center; font-size: 13px; padding: 2px 0; }
+  .colfind { margin-bottom: 8px; width: 240px; }
+  .x { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 2px 6px; }
+  .x:hover { color: var(--bad); }
+  .tablewrap { overflow: auto; max-height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel2); font-size: 12px; font-weight: 600;
+       text-align: right; cursor: pointer; user-select: none; z-index: 2; }
+  th:hover { color: var(--accent); }
+  th.sorted { color: var(--accent); }
+  td { text-align: right; font-variant-numeric: tabular-nums; }
+  td.txt, th.txt { text-align: left; }
+  td.rank { color: var(--muted); text-align: right; }
+  tr:hover td { background: #1b2229; }
+  th:nth-child(2), td:nth-child(2) { position: sticky; left: 0; z-index: 1; }
+  td:nth-child(2) { background: var(--bg); }
+  th:nth-child(2) { z-index: 3; }
+  .foot { display: flex; gap: 12px; align-items: center; color: var(--muted); margin-top: 10px; font-size: 13px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hockey Advanced Stats Explorer</h1>
+  <div class="meta" id="meta">Loading…</div>
+</header>
+<main>
+  <div class="bar">
+    <div class="field"><span>Table</span>
+      <div class="seg" id="dataset">
+        <button data-v="skaters" class="on">Skaters</button><button data-v="goalies">Goalies</button><button data-v="teams">Teams</button>
+      </div>
+    </div>
+    <div class="field"><span>Situation</span><select id="sit"></select></div>
+    <div class="field"><span>Values</span>
+      <div class="seg" id="mode"><button data-v="total" class="on">Totals</button><button data-v="p60">Per 60</button></div>
+    </div>
+    <div class="field" id="searchField"><span>Search</span><input type="search" id="search" placeholder="Player name"></div>
+    <div class="field"><span>Team</span><select id="team"></select></div>
+    <div class="field" id="posField"><span>Position</span>
+      <select id="pos">
+        <option value="">All</option><option value="F">Forwards</option><option value="D">Defence</option>
+        <option value="C">C</option><option value="L">LW</option><option value="R">RW</option>
+      </select>
+    </div>
+    <div class="field"><span>Min GP</span><input type="number" id="minGP" min="0" value="0"></div>
+    <div class="field"><span>Min TOI (min)</span><input type="number" id="minTOI" min="0" step="10" value="0"></div>
+    <div class="spacer"></div>
+    <button id="reset" title="Clear all filters">Reset filters</button>
+  </div>
+
+  <details id="filtersBox">
+    <summary><b>Stat filters</b> <span id="ruleCount"></span> — e.g. xGF% ≥ 55 and HDCF ≥ 100</summary>
+    <div class="inner">
+      <div class="rules" id="rules"></div>
+      <button id="addRule">+ Add filter</button>
+      <span class="hint">Filters apply to the values shown, so they use per-60 values when Per 60 is on.</span>
+    </div>
+  </details>
+
+  <details id="colsBox">
+    <summary><b>Columns</b> <span id="colCount"></span></summary>
+    <div class="inner">
+      <input type="search" class="colfind" id="colFind" placeholder="Find a column">
+      <div class="cols" id="cols"></div>
+      <button id="colsDefault">Default set</button> <button id="colsAll">All</button> <button id="colsNone">None</button>
+    </div>
+  </details>
+
+  <div class="tablewrap"><table id="grid"><thead></thead><tbody></tbody></table></div>
+  <div class="foot">
+    <span id="count"></span>
+    <button id="csv">Export view as CSV</button>
+    <div class="spacer"></div>
+    <span>Data: <a href="https://www.naturalstattrick.com" target="_blank" rel="noopener">Natural Stat Trick</a></span>
+  </div>
+</main>
+
+<script>
+const DEFAULT_COLS = {
+  skaters: ["Player","Team","Position","GP","TOI","Goals","Total Assists","Total Points","Shots","ixG","iHDCF",
+            "CF%","xGF%","HDCF%","GF%","On-Ice SH%","On-Ice SV%","PDO","Off. Zone Start %"],
+  goalies: ["Player","Team","GP","TOI","Shots Against","Saves","Goals Against","SV%","GAA","GSAA",
+            "xG Against","HD Shots Against","HDSV%","HDGSAA"],
+  teams:   ["Team","GP","TOI","W","L","OTL","Points","Point %","CF%","FF%","SF%","GF%","xGF%","SCF%","HDCF%","SH%","SV%","PDO"],
+};
+// Columns that are not counts, so they are never divided by TOI in per-60 mode.
+const NOT_RATEABLE = /%|^GP$|^TOI|PDO|GAA|Avg|Distance|Age|Rank|Draft|Round|Overall|Height|Weight/i;
+const TEXT_COLS = new Set(["Player","Team","Position"]);
+
+const S = {
+  meta: null, dataset: "skaters", sit: "all", mode: "total",
+  cache: {}, data: null, numeric: new Set(), visible: [], sort: null, rules: [],
+};
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+async function loadJSON(path) {
+  const r = await fetch(path, { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+
+async function init() {
+  try { S.meta = await loadJSON("data/meta.json"); }
+  catch { $("meta").textContent = ""; showEmpty("No data yet. Run the “Update NST data” workflow once from the Actions tab (see README)."); return; }
+  const m = S.meta, s = String(m.season);
+  const when = new Date(m.updated).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  $("meta").textContent = `${s.slice(0,4)}–${s.slice(6)} ${m.stype === "3" ? "playoffs" : "regular season"} · updated ${when}`;
+  $("sit").innerHTML = m.situations.map(x => `<option value="${x}">${x === "all" ? "All situations" : x}</option>`).join("");
+  S.sit = m.situations.includes("5v5") ? "5v5" : m.situations[0];
+  $("sit").value = S.sit;
+  wire();
+  await loadDataset();
+}
+
+async function loadDataset() {
+  const key = `${S.dataset}_${S.sit}`;
+  try { S.cache[key] ??= await loadJSON(`data/${key}.json`); }
+  catch (e) { showEmpty(`Couldn’t load ${key}.json`); return; }
+  S.data = S.cache[key];
+  const { columns, rows } = S.data;
+  S.numeric = new Set(columns.filter((c, i) => !TEXT_COLS.has(c) &&
+      rows.some(r => r[i] != null) && rows.every(r => r[i] == null || typeof r[i] === "number")));
+  const saved = store.get(`cols_${S.dataset}`);
+  S.visible = (saved && saved.filter(c => columns.includes(c)).length ? saved : defaultCols()).filter(c => columns.includes(c));
+  S.rules = S.rules.filter(r => columns.includes(r.col));
+  if (S.sort && !columns.includes(S.sort.col)) S.sort = null;
+  // Show the controls that make sense for this table.
+  const isTeams = S.dataset === "teams";
+  $("posField").style.display = S.dataset === "skaters" ? "" : "none";
+  $("search").placeholder = isTeams ? "Team name" : "Player name";
+  fillTeams();
+  renderColumnPicker();
+  renderRules();
+  render();
+}
+
+function defaultCols() {
+  const cols = S.data.columns, want = DEFAULT_COLS[S.dataset].filter(c => cols.includes(c));
+  return want.length >= 4 ? want : cols.slice(0, 14);
+}
+
+function fillTeams() {
+  const { columns, rows } = S.data, i = columns.indexOf("Team"), cur = $("team").value;
+  const teams = new Set();
+  rows.forEach(r => String(r[i] ?? "").split(",").forEach(t => t.trim() && teams.add(t.trim())));
+  $("team").innerHTML = `<option value="">All teams</option>` + [...teams].sort().map(t => `<option>${esc(t)}</option>`).join("");
+  $("team").value = teams.has(cur) ? cur : "";
+}
+
+const isRateable = c => S.numeric.has(c) && !NOT_RATEABLE.test(c);
+
+// Returns the value shown for a column, converting counts to per-60 when that mode is on.
+function value(row, col) {
+  const cols = S.data.columns, v = row[cols.indexOf(col)];
+  if (S.mode !== "p60" || v == null || !isRateable(col)) return v;
+  const toi = row[cols.indexOf("TOI")];
+  return toi ? v / toi * 60 : null;
+}
+
+function filteredRows() {
+  const cols = S.data.columns, ix = c => cols.indexOf(c);
+  const q = $("search").value.trim().toLowerCase(), team = $("team").value, pos = $("pos").value;
+  const minGP = +$("minGP").value || 0, minTOI = +$("minTOI").value || 0;
+  const nameCol = S.dataset === "teams" ? "Team" : "Player";
+  let rows = S.data.rows.filter(r => {
+    if (q && !String(r[ix(nameCol)] ?? "").toLowerCase().includes(q)) return false;
+    if (team && !String(r[ix("Team")] ?? "").split(",").map(s => s.trim()).includes(team)) return false;
+    if (pos && S.dataset === "skaters") {
+      const p = String(r[ix("Position")] ?? "");
+      if (pos === "F" ? !/[CLR]/.test(p) : !p.includes(pos)) return false;
+    }
+    if (minGP && (r[ix("GP")] ?? 0) < minGP) return false;
+    if (minTOI && (r[ix("TOI")] ?? 0) < minTOI) return false;
+    for (const f of S.rules) {
+      if (f.val === "" || f.val == null) continue;
+      const v = value(r, f.col), t = +f.val;
+      if (v == null) return false;
+      if (f.op === ">=" && !(v >= t)) return false;
+      if (f.op === "<=" && !(v <= t)) return false;
+      if (f.op === "=" && Math.abs(v - t) > 1e-9) return false;
+    }
+    return true;
+  });
+  if (S.sort) {
+    const { col, dir } = S.sort, num = S.numeric.has(col);
+    rows = rows.map(r => [value(r, col), r]).sort((a, b) => {
+      if (a[0] == null) return 1; if (b[0] == null) return -1;
+      return (num ? a[0] - b[0] : String(a[0]).localeCompare(String(b[0]))) * dir;
+    }).map(x => x[1]);
+  }
+  return rows;
+}
+
+function fmt(v, col) {
+  if (v == null) return "–";
+  if (typeof v !== "number") return esc(v);
+  if (Number.isInteger(v) && !(S.mode === "p60" && isRateable(col))) return v.toLocaleString();
+  return v.toFixed(Math.abs(v) < 1 && v !== 0 ? 3 : 2);
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function render() {
+  const rows = filteredRows(), vis = S.visible;
+  const label = c => esc(c) + (S.mode === "p60" && isRateable(c) ? "/60" : "");
+  const arrow = c => S.sort?.col === c ? (S.sort.dir < 0 ? " ▾" : " ▴") : "";
+  $("grid").tHead.innerHTML = `<tr><th class="txt">#</th>` + vis.map(c =>
+    `<th data-col="${esc(c)}" class="${S.numeric.has(c) ? "" : "txt"} ${S.sort?.col === c ? "sorted" : ""}">${label(c)}${arrow(c)}</th>`).join("") + "</tr>";
+  const LIMIT = 1500;
+  $("grid").tBodies[0].innerHTML = rows.length ? rows.slice(0, LIMIT).map((r, i) =>
+    `<tr><td class="rank">${i + 1}</td>` + vis.map(c =>
+      `<td class="${S.numeric.has(c) ? "" : "txt"}">${fmt(value(r, c), c)}</td>`).join("") + "</tr>").join("")
+    : `<tr><td colspan="${vis.length + 1}" class="empty">No rows match these filters.</td></tr>`;
+  $("count").textContent = `${rows.length.toLocaleString()} of ${S.data.rows.length.toLocaleString()} rows` +
+    (rows.length > LIMIT ? ` (showing first ${LIMIT})` : "");
+  $("colCount").textContent = `(${vis.length} of ${S.data.columns.length})`;
+  $("ruleCount").textContent = S.rules.length ? `(${S.rules.length} active)` : "";
+}
+
+function renderColumnPicker() {
+  const f = $("colFind").value.trim().toLowerCase();
+  $("cols").innerHTML = S.data.columns.filter(c => !f || c.toLowerCase().includes(f)).map(c =>
+    `<label><input type="checkbox" value="${esc(c)}" ${S.visible.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("");
+}
+function setVisible(list) {
+  // Keep the table's own column order.
+  S.visible = S.data.columns.filter(c => list.includes(c));
+  store.set(`cols_${S.dataset}`, S.visible);
+  renderColumnPicker(); render();
+}
+
+function renderRules() {
+  const opts = [...S.numeric].map(c => `<option>${esc(c)}</option>`).join("");
+  $("rules").innerHTML = S.rules.map((r, i) => `
+    <div class="rule" data-i="${i}">
+      <select class="col">${opts}</select>
+      <select class="op"><option value=">=">≥</option><option value="<=">≤</option><option value="=">=</option></select>
+      <input type="number" class="val" step="any" placeholder="value">
+      <button class="x" title="Remove">×</button>
+    </div>`).join("");
+  $("rules").querySelectorAll(".rule").forEach(el => {
+    const r = S.rules[+el.dataset.i];
+    el.querySelector(".col").value = r.col; el.querySelector(".op").value = r.op; el.querySelector(".val").value = r.val;
+  });
+}
+
+function wire() {
+  for (const id of ["dataset", "mode"]) {
+    $(id).addEventListener("click", async e => {
+      const b = e.target.closest("button"); if (!b) return;
+      $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      if (id === "dataset") { S.dataset = b.dataset.v; S.sort = null; await loadDataset(); }
+      else { S.mode = b.dataset.v; render(); }
+    });
+  }
+  $("sit").addEventListener("change", async e => { S.sit = e.target.value; await loadDataset(); });
+  for (const id of ["search", "team", "pos", "minGP", "minTOI"]) $(id).addEventListener("input", render);
+  $("reset").addEventListener("click", () => {
+    $("search").value = ""; $("team").value = ""; $("pos").value = ""; $("minGP").value = 0; $("minTOI").value = 0;
+    S.rules = []; renderRules(); render();
+  });
+  $("grid").tHead.addEventListener("click", e => {
+    const th = e.target.closest("th[data-col]"); if (!th) return;
+    const col = th.dataset.col;
+    S.sort = S.sort?.col === col ? { col, dir: -S.sort.dir } : { col, dir: S.numeric.has(col) ? -1 : 1 };
+    render();
+  });
+  $("addRule").addEventListener("click", () => {
+    const first = S.visible.find(c => S.numeric.has(c) && c !== "GP" && c !== "TOI") || [...S.numeric][0];
+    S.rules.push({ col: first, op: ">=", val: "" }); renderRules(); render();
+    $("rules").lastElementChild?.querySelector(".val").focus();
+  });
+  $("rules").addEventListener("input", e => {
+    const el = e.target.closest(".rule"); if (!el) return;
+    const r = S.rules[+el.dataset.i];
+    r.col = el.querySelector(".col").value; r.op = el.querySelector(".op").value; r.val = el.querySelector(".val").value;
+    render();
+  });
+  $("rules").addEventListener("click", e => {
+    if (!e.target.classList.contains("x")) return;
+    S.rules.splice(+e.target.closest(".rule").dataset.i, 1); renderRules(); render();
+  });
+  $("cols").addEventListener("change", e => {
+    const c = e.target.value;
+    setVisible(e.target.checked ? [...S.visible, c] : S.visible.filter(x => x !== c));
+  });
+  $("colFind").addEventListener("input", renderColumnPicker);
+  $("colsDefault").addEventListener("click", () => setVisible(defaultCols()));
+  $("colsAll").addEventListener("click", () => setVisible(S.data.columns));
+  $("colsNone").addEventListener("click", () => setVisible(S.dataset === "teams" ? ["Team"] : ["Player", "Team"]));
+  $("csv").addEventListener("click", exportCSV);
+}
+
+function exportCSV() {
+  const vis = S.visible, q = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const head = vis.map(c => c + (S.mode === "p60" && isRateable(c) ? "/60" : ""));
+  const body = filteredRows().map(r => vis.map(c => {
+    const v = value(r, c); return q(typeof v === "number" && !Number.isInteger(v) ? +v.toFixed(3) : v);
+  }).join(","));
+  const blob = new Blob([[head.map(q).join(","), ...body].join("\n")], { type: "text/csv" });
+  const a = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(blob), download: `${S.dataset}_${S.sit}_${S.mode}.csv` });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+function showEmpty(msg) {
+  $("grid").tBodies[0].innerHTML = `<tr><td class="empty">${esc(msg)}</td></tr>`;
+}
+
+init();
+</script>
+</body>
+</html>
