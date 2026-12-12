@@ -5,12 +5,14 @@
     "all",
     "5v5"
   ],
-  "updated": "2026-12-12T21:25:17+00:00",
+  "updated": "2026-12-12T21:32:49+00:00",
   "source": "Natural Stat Trick (naturalstattrick.com)",
   "files": {
     "skaters_all.json": 824,
     "goalies_all.json": 81,
+    "teams_all.json": 32,
     "skaters_5v5.json": 824,
-    "goalies_5v5.json": 81
+    "goalies_5v5.json": 81,
+    "teams_5v5.json": 32
   }
 }
