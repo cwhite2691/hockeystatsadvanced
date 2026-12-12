@@ -1,0 +1,50 @@
+name: Update NST data
+
+on:
+  schedule:
+    - cron: "17 10 * * *"   # daily, ~5:17 a.m. Toronto time
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season, e.g. 20262027 (blank = current)"
+        required: false
+      stype:
+        description: "2 = regular season, 3 = playoffs"
+        required: false
+        default: "2"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch tables from Natural Stat Trick
+        env:
+          NST_KEY: ${{ secrets.NST_KEY }}
+          SEASON: ${{ github.event.inputs.season }}
+          STYPE: ${{ github.event.inputs.stype || '2' }}
+        run: python scripts/fetch_nst.py
+
+      - name: Commit if the data changed
+        run: |
+          git config user.name "stats-bot"
+          git config user.email "stats-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "Update NST data $(date -u +%Y-%m-%d)"
+            git push
+          fi
