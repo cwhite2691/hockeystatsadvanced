@@ -101,9 +101,18 @@ def parse_table(html, must_have):
     """Return (columns, rows) for the largest table whose header contains `must_have`."""
     p = TableParser()
     p.feed(html)
-    candidates = [t for t in p.tables if must_have in t["head"] and t["rows"]]
+    want = must_have.lower()
+    candidates = [t for t in p.tables if t["rows"] and any(h.strip().lower() == want for h in t["head"])]
+    if not candidates:  # looser match, e.g. "Team Name"
+        candidates = [t for t in p.tables if t["rows"] and any(want in h.lower() for h in t["head"])]
     if not candidates:
-        raise RuntimeError(f"No table with a '{must_have}' column was found in the page.")
+        title = html.split("<title>", 1)[-1].split("</title>", 1)[0].strip()[:80] if "<title>" in html else "?"
+        found = "; ".join(f"[{len(t['rows'])} rows] " + ", ".join(t["head"][:8]) for t in p.tables[:6]) or "no tables"
+        raise RuntimeError(f"No table with a '{must_have}' column. Page title: {title!r}; "
+                           f"{len(html)} bytes; tables found: {found}")
+    # Normalise the matched header name so the site can rely on it.
+    for t in candidates:
+        t["head"] = [must_have if h.strip().lower() == want else h for h in t["head"]]
     t = max(candidates, key=lambda t: len(t["rows"]))
     head = t["head"]
     # NST's first column is an unlabeled row number; drop any blank-header columns.
@@ -180,26 +189,31 @@ def main():
             ("teams", sit, "teamtable.php", team_params(season, stype, sit), "Team"),
         ]
 
-    results = {}
+    results, failed = {}, []
     for n, (name, sit, path, params, must_have) in enumerate(jobs):
         if n:
             time.sleep(delay)
         print(f"Fetching {name} ({sit})...", flush=True)
         try:
             results[(name, sit)] = parse_table(fetch(path, params, key), must_have)
-        except Exception as e:  # keep yesterday's data if anything fails
+        except Exception as e:
+            if name == "teams":  # optional: keep going without it
+                print(f"  WARNING: skipped teams ({sit}): {e}", flush=True)
+                failed.append(f"teams_{sit}")
+                continue
             sys.exit(f"Failed on {name} ({sit}): {e}. Existing data was left unchanged.")
         print(f"  {len(results[(name, sit)][1])} rows", flush=True)
 
-    # Only write once every request has succeeded.
+    # Only write once every required request has succeeded.
     OUT.mkdir(exist_ok=True)
     counts = {}
     for sit in sits:
         tables = {
             "skaters": merge_skaters(results[("skaters_std", sit)], results[("skaters_oi", sit)]),
             "goalies": results[("goalies", sit)],
-            "teams": results[("teams", sit)],
         }
+        if ("teams", sit) in results:
+            tables["teams"] = results[("teams", sit)]
         for name, (cols, rows) in tables.items():
             fname = f"{name}_{sit}.json"
             (OUT / fname).write_text(json.dumps({"columns": cols, "rows": rows}, separators=(",", ":")))
@@ -215,6 +229,8 @@ def main():
     }
     (OUT / "meta.json").write_text(json.dumps(meta, indent=2))
     print("Done:", json.dumps(counts))
+    if failed:
+        print("Skipped (previous files kept, if any):", ", ".join(failed))
 
 
 if __name__ == "__main__":
