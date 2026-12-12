@@ -2,7 +2,7 @@ name: Update NST data
 
 on:
   schedule:
-    - cron: "17 10 * * *"   # daily, ~5:17 a.m. Toronto time
+    - cron: "17 10 * * *"
   workflow_dispatch:
     inputs:
       season:
@@ -12,39 +12,51 @@ on:
         description: "2 = regular season, 3 = playoffs"
         required: false
         default: "2"
+  push:
+    branches: [main]
+    paths: ["index.html"]
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: update-data
   cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Fetch tables from Natural Stat Trick
         env:
           NST_KEY: ${{ secrets.NST_KEY }}
           SEASON: ${{ github.event.inputs.season }}
           STYPE: ${{ github.event.inputs.stype || '2' }}
+          SITUATIONS: all,5v5,pp,pk
+          WINDOWS: season,l20,l10,l5
         run: python scripts/fetch_nst.py
-
-      - name: Commit if the data changed
+      - name: Assemble site
         run: |
-          git config user.name "stats-bot"
-          git config user.email "stats-bot@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then
-            echo "No changes."
-          else
-            git commit -m "Update NST data $(date -u +%Y-%m-%d)"
-            git push
-          fi
+          mkdir -p _site
+          cp index.html _site/
+          cp -r data _site/data
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
