@@ -1,0 +1,16 @@
+{
+  "season": "20262027",
+  "stype": "2",
+  "situations": [
+    "all",
+    "5v5"
+  ],
+  "updated": "2026-12-12T21:25:17+00:00",
+  "source": "Natural Stat Trick (naturalstattrick.com)",
+  "files": {
+    "skaters_all.json": 824,
+    "goalies_all.json": 81,
+    "skaters_5v5.json": 824,
+    "goalies_5v5.json": 81
+  }
+}
