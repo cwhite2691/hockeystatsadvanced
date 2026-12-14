@@ -14,12 +14,26 @@ Nothing to install and no server to run. Free on a public repo.
 | `data/goalies_<sit>.json` | `playerteams.php` `stdoi=g` | |
 | `data/teams_<sit>.json` | `teamtable.php` | |
 | `data/meta.json` | — | Season, situations, last update time |
+| `data/edge_skaters.json` | NHL EDGE `skater-detail` | Top speed, 20+ mph bursts, distance, top shot speed. Also joined onto every `skaters_*` file |
 
 `<sit>` is `all` and `5v5` by default. The site always pulls **counts**. The "Per 60" toggle
 converts count columns to rates in the browser, so a single download covers both views.
 
 That is 8 requests per run, spaced 6 seconds apart. If any request fails, the job stops and
 yesterday's data stays in place.
+
+## NHL EDGE tracking stats
+
+`scripts/fetch_edge.py` runs after the NST fetch. It lists the season's skaters (with NHL player IDs)
+from the NHL stats API, reads `api-web.nhle.com/v1/edge/skater-detail/{id}/{season}/{stype}` for each
+one, and adds four columns to every skater file: **Top Speed (mph)**, **Speed Bursts 20+**,
+**Skating Distance (mi)** and **Top Shot Speed (mph)**. No key is needed.
+
+- EDGE has no league-wide table, so this is about 850 small requests (4 at a time), a few minutes.
+- These are **full-season, all-situation** numbers. They show the same value in every situation and
+  "Last N" view, and the Per 60 toggle leaves them alone.
+- Players are matched by name + team (position breaks ties). `meta.json` → `edge.unmatched` lists
+  anyone who didn't match. If EDGE fails, the site still publishes with NST data only.
 
 ## Setup (about 10 minutes)
 
